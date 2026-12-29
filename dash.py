@@ -5,6 +5,14 @@ import streamlit as st
 import queries
 
 
+# ---------- Helper ----------
+def safe_cell(value):
+    # Excel runs cells starting with these as formulas, so add a ' to stop it
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 # ---------- Page setup ----------
 st.set_page_config(
     page_title="UK Skills Radar",
@@ -347,7 +355,10 @@ if latest:
     )
 
     # Download button
-    csv_data = displayed_postings.to_csv(index=False).encode("utf-8-sig")
+    csv_table = displayed_postings.copy()
+    for column in csv_table.columns:
+        csv_table[column] = csv_table[column].apply(safe_cell)
+    csv_data = csv_table.to_csv(index=False).encode("utf-8-sig")
 
     st.download_button(
         label="⬇️ Download postings as CSV",

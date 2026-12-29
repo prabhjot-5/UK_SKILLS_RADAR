@@ -62,6 +62,10 @@ def store_postings(jobs, conn):
         # without an id we can't spot duplicates, so skip it
         if not job.get("id"):
             continue
+        # only keep normal web links
+        url = job.get("redirect_url") or ""
+        if not url.startswith("https://"):
+            url = None
         c.execute("""INSERT OR IGNORE INTO postings
             (adzuna_id, title, company, location, description, date_posted, url, salary_min, salary_max, category)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -72,7 +76,7 @@ def store_postings(jobs, conn):
                 (job.get("location") or {}).get("display_name"),
                 job.get("description"),
                 job.get("created"),
-                job.get("redirect_url"),
+                url,
                 job.get("salary_min"),
                 job.get("salary_max"),
                 (job.get("category") or {}).get("label")
@@ -87,4 +91,4 @@ if __name__ == "__main__":
     jobs = fetch_postings(pages=2)
     inserted = store_postings(jobs, conn)
     print(f"Fetched {len(jobs)} postings, inserted {inserted} new rows.")
-    conn.close()        
+    conn.close()
