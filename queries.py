@@ -60,10 +60,11 @@ def latest_postings(limit=10):
 
 
 def skill_trend(skill):
+    skill = skill.strip().lower()
     conn = get_conn()
     try:
         exists = conn.execute(
-            "SELECT 1 FROM skills WHERE name = ?", (skill.lower(),)
+            "SELECT 1 FROM skills WHERE name = ?", (skill,)
         ).fetchone()
         if not exists:
             return None
@@ -78,7 +79,7 @@ def skill_trend(skill):
                FROM postings p
                GROUP BY day
                ORDER BY day""",
-            (skill.lower(),),
+            (skill,),
         ).fetchall()
     finally:
         conn.close()
@@ -91,6 +92,7 @@ def skill_trend(skill):
         }
         for r in rows
     ]
+
 
 def get_totals():
     conn = get_conn()

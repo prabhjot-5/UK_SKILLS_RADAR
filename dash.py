@@ -291,7 +291,8 @@ st.divider()
 st.markdown("### 💼 Latest job postings")
 st.caption("Browse recent vacancies and the skills detected in their descriptions.")
 
-latest = queries.latest_postings(100)
+# Load every posting so the search box covers all of them
+latest = queries.latest_postings(totals["postings"])
 
 if latest:
     # Tidy up each posting so it looks nice in the table
@@ -302,11 +303,12 @@ if latest:
         else:
             posting["skills"] = "No skills detected"
 
-        # Turn the date into a friendly format like "01 Oct 2026"
-        if posting["date_posted"]:
-            posting["date_posted"] = pd.to_datetime(posting["date_posted"]).strftime("%d %b %Y")
-        else:
+        # errors="coerce" gives an empty date instead of crashing on a bad one
+        date = pd.to_datetime(posting["date_posted"], errors="coerce")
+        if pd.isna(date):
             posting["date_posted"] = "Unknown"
+        else:
+            posting["date_posted"] = date.strftime("%d %b %Y")
 
     postings_table = pd.DataFrame(latest)
     postings_table = postings_table[
@@ -331,7 +333,8 @@ if latest:
 
         displayed_postings = postings_table[matches]
     else:
-        displayed_postings = postings_table
+        # No search, so just show the newest 100
+        displayed_postings = postings_table.head(100)
 
     st.caption(
         f"Showing {len(displayed_postings):,} of {len(postings_table):,} postings."
