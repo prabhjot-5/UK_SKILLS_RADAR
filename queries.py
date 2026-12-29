@@ -3,6 +3,10 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).parent / "skills_radar.db"
 
+# Settings for the trend chart
+TREND_START = "2026-09-01"   # there are very few postings before this
+MIN_POSTINGS = 10            # skip weeks with too little data
+
 
 def get_conn():
     conn = sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)
@@ -69,7 +73,7 @@ def skill_trend(skill):
         if not exists:
             return None
         rows = conn.execute(
-            """SELECT SUBSTR(p.date_posted, 1, 10) AS day,
+            """SELECT DATE(p.date_posted, 'weekday 0', '-6 days') AS week,
                       COUNT(*) AS postings,
                       SUM(CASE WHEN EXISTS (
                           SELECT 1 FROM posting_skills ps
@@ -77,15 +81,17 @@ def skill_trend(skill):
                           WHERE ps.posting_id = p.id AND s.name = ?
                       ) THEN 1 ELSE 0 END) AS mentions
                FROM postings p
-               GROUP BY day
-               ORDER BY day""",
-            (skill,),
+               WHERE p.date_posted >= ?
+               GROUP BY week
+               HAVING COUNT(*) >= ?
+               ORDER BY week""",
+            (skill, TREND_START, MIN_POSTINGS),
         ).fetchall()
     finally:
         conn.close()
     return [
         {
-            "day": r["day"],
+            "week": r["week"],
             "postings": r["postings"],
             "mentions": r["mentions"],
             "share_pct": round(100 * r["mentions"] / r["postings"], 1),
@@ -102,9 +108,18 @@ def get_totals():
         skills = conn.execute(
             "SELECT COUNT(DISTINCT skill_id) FROM posting_skills"
         ).fetchone()[0]
+        # postings where we found at least one skill
+        with_skills = conn.execute(
+            "SELECT COUNT(DISTINCT posting_id) FROM posting_skills"
+        ).fetchone()[0]
     finally:
         conn.close()
-    return {"postings": postings, "links": links, "skills": skills}
+    return {
+        "postings": postings,
+        "links": links,
+        "skills": skills,
+        "with_skills": with_skills,
+    }
 
 
 def all_skill_names():

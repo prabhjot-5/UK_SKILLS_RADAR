@@ -148,6 +148,9 @@ st.sidebar.caption("Source: Adzuna API")
 top_skills = queries.trending_skills(skills_to_show)
 best_skill = top_skills[0]
 
+# How many postings had at least one skill we could find
+coverage = round(100 * totals["with_skills"] / totals["postings"])
+
 
 # ---------- Number cards ----------
 st.markdown("### Market at a glance")
@@ -160,6 +163,7 @@ with col1:
         value=f"{totals['postings']:,}",
         help="Number of job postings recorded in the dataset.",
     )
+    st.caption(f"Skills found in {coverage}% of them")
 
 with col2:
     st.metric(
@@ -195,10 +199,13 @@ left, right = st.columns([1.15, 1], gap="large")
 # Left: bar chart of the most in-demand skills
 with left:
     st.subheader("Most in-demand skills")
-    st.caption("Percentage of analysed postings mentioning each skill.")
+    st.caption(
+        "Percentage of all postings mentioning each skill. Real demand is "
+        "probably higher, because Adzuna only gives the start of each advert."
+    )
 
     skills_table = pd.DataFrame(top_skills)
-    skills_table = skills_table.sort_values("share_pct", ascending=True)
+    skills_table = skills_table.sort_values("share_pct", ascending=False)
 
     bar_chart = px.bar(
         skills_table,
@@ -240,28 +247,27 @@ with left:
 # Right: trend line for the chosen skill
 with right:
     st.subheader(f"Trend: {chosen_skill}")
-    st.caption("Daily share of postings mentioning the selected skill.")
+    st.caption("Weekly share of postings mentioning the selected skill.")
 
     trend_data = queries.skill_trend(chosen_skill)
 
     if trend_data:
         trend_table = pd.DataFrame(trend_data)
-        trend_table["day"] = pd.to_datetime(trend_table["day"], errors="coerce")
-        trend_table = trend_table.dropna(subset=["day"])
+        trend_table["week"] = pd.to_datetime(trend_table["week"])
 
         line_chart = px.line(
             trend_table,
-            x="day",
+            x="week",
             y="share_pct",
             markers=True,
-            labels={"day": "Date", "share_pct": "Share of postings (%)"},
+            labels={"week": "Week starting", "share_pct": "Share of postings (%)"},
             color_discrete_sequence=["#0B6E78"],
         )
 
         line_chart.update_traces(
             line=dict(width=3),
             marker=dict(size=6),
-            hovertemplate="Date: %{x|%d %b %Y}<br>Share: %{y:.1f}%<extra></extra>",
+            hovertemplate="Week starting: %{x|%d %b %Y}<br>Share: %{y:.1f}%<extra></extra>",
         )
 
         line_chart.update_layout(
@@ -280,7 +286,7 @@ with right:
         )
 
         st.plotly_chart(line_chart, config={"displayModeBar": False})
-        st.caption("Daily values may fluctuate when posting volumes are low.")
+        st.caption("Weeks with fewer than 10 postings are left out.")
     else:
         st.info("Not enough historical data for this skill yet.")
 
@@ -379,23 +385,26 @@ st.divider()
 
 with st.expander("ℹ️ About the data and methodology"):
     st.markdown(
-        """
-        **Data source:** Adzuna job postings.
+        f"""
+        **Data source:** Adzuna job postings, collected daily using five
+        searches: data scientist, machine learning engineer, data analyst,
+        data engineer and python developer.
 
         **Skill extraction:** spaCy PhraseMatcher matches job-description
-        text against a predefined vocabulary of skills.
+        text against a predefined list of skills and their common spellings.
 
-        **Demand calculation:** Skill share represents the percentage
-        of analysed postings that mention a particular skill, provided
-        that the underlying query uses distinct postings as its denominator.
+        **Skill share:** The number of postings that mention a skill,
+        divided by all postings collected. Each posting counts once per skill.
 
-        **Data limitation:** Adzuna may return only a snippet of a full
-        job description. Skills mentioned outside that snippet may not
-        be detected.
+        **Short descriptions:** Adzuna only gives about the first 500
+        characters of each advert. At least one skill was found in
+        {coverage}% of postings, so the real shares are probably higher.
 
-        **Interpretation:** Posting counts and skill shares describe
-        the collected dataset. They should not be treated as a complete
-        census of the UK labour market.
+        **Repeated adverts:** Some jobs are posted more than once, and each
+        copy is counted.
+
+        **Interpretation:** These numbers describe this sample of data and
+        machine learning jobs, not the whole UK job market.
         """
     )
 
