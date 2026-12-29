@@ -2,8 +2,7 @@ import spacy
 from spacy.matcher import PhraseMatcher
 from db import init_db
 
-nlp = spacy.load("en_core_web_sm")
-
+nlp = spacy.blank("en")
 SKILLS = [
     "python", "sql", "java", "javascript", "typescript", "c++", "c#", "r",
     "react", "angular", "vue", "node.js", "django", "flask", "fastapi",
@@ -18,16 +17,34 @@ SKILLS = [
     "agile", "scrum", "rest api", "graphql"
 ]
 
+# other ways job adverts write the same skill
+ALIASES = {
+    "llm": ["llms", "large language model", "large language models"],
+    "aws": ["amazon web services"],
+    "gcp": ["google cloud"],
+    "rest api": ["rest apis", "restful api", "restful apis"],
+    "power bi": ["powerbi", "power-bi"],
+    "machine learning": ["machine-learning"],
+    "deep learning": ["deep-learning"],
+    "vue": ["vue.js"],
+    "react": ["react.js", "reactjs"],
+    "postgresql": ["postgres"],
+    "kubernetes": ["k8s"],
+}
+
 matcher = PhraseMatcher(nlp.vocab, attr="LOWER")
 for skill in SKILLS:
-    matcher.add(skill, [nlp.make_doc(skill)])
+    names = [skill] + ALIASES.get(skill, [])
+    matcher.add(skill, [nlp.make_doc(name) for name in names])
 
 def extract_skills(text):
     if not text:
         return []
+    # Adzuna cuts descriptions short, so the last word may be half a word
+    if text.endswith("…"):
+        text = text[:-1].rsplit(" ", 1)[0]
     doc = nlp.make_doc(text)
     return sorted({nlp.vocab.strings[match_id] for match_id, start, end in matcher(doc)})
-
 def process_postings(conn):
     c=conn.cursor()
     c.execute("DELETE FROM posting_skills")
