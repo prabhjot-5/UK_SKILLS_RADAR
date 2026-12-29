@@ -8,9 +8,15 @@ on:
 permissions:
   contents: write
 
+# only let one run happen at a time
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
 jobs:
   ingest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -37,4 +43,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f skills_radar.db
           git diff --staged --quiet || git commit -m "Automated data update"
+          git pull --rebase
           git push
