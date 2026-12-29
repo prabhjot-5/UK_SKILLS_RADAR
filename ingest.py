@@ -29,6 +29,7 @@ def make_session():
 def fetch_postings(pages=2, queries=QUERIES):
     session = make_session()
     all_jobs = []
+    failed = 0
     for query in queries:
         for page in range(1, pages + 1):
             url = f"https://api.adzuna.com/v1/api/jobs/gb/search/{page}"
@@ -38,36 +39,49 @@ def fetch_postings(pages=2, queries=QUERIES):
                 "what": query,
                 "results_per_page": 50
             }
-            response = session.get(url, params=params, timeout=30)
-            response.raise_for_status()
-            all_jobs.extend(response.json().get("results", []))
+            try:
+                response = session.get(url, params=params, timeout=30)
+                response.raise_for_status()
+                all_jobs.extend(response.json().get("results", []))
+            except requests.RequestException as e:
+                # don't print e itself, its message contains the API key
+                failed += 1
+                status = "no response"
+                if e.response is not None:
+                    status = e.response.status_code
+                print(f"Skipped '{query}' page {page}: {type(e).__name__} ({status})")
+
+    if failed == len(queries) * pages:
+        raise SystemExit("All requests failed, nothing was fetched.")
     return all_jobs
 
 def store_postings(jobs, conn):
     c = conn.cursor()
     inserted = 0
     for job in jobs:
+        # without an id we can't spot duplicates, so skip it
+        if not job.get("id"):
+            continue
         c.execute("""INSERT OR IGNORE INTO postings
             (adzuna_id, title, company, location, description, date_posted, url, salary_min, salary_max, category)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 job.get("id"),
                 job.get("title"),
-                job.get("company", {}).get("display_name"),
-                job.get("location", {}).get("display_name"),
+                (job.get("company") or {}).get("display_name"),
+                (job.get("location") or {}).get("display_name"),
                 job.get("description"),
                 job.get("created"),
                 job.get("redirect_url"),
                 job.get("salary_min"),
                 job.get("salary_max"),
-                job.get("category", {}).get("label")
+                (job.get("category") or {}).get("label")
             )
         )
         if c.rowcount > 0:
             inserted += 1
     conn.commit()
     return inserted
-
 if __name__ == "__main__":
     conn = init_db()
     jobs = fetch_postings(pages=2)
